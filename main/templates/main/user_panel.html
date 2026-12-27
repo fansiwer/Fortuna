@@ -1,0 +1,730 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <title>Об’єкти та карта — Фортуна</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 1100px; margin: 24px auto; padding: 0 16px; color: #0f172a; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; gap: 12px; flex-wrap: wrap; }
+    .header-actions { display: flex; align-items: center; gap: 12px; }
+    .is-hidden { display: none !important; }
+    .launcher {
+      min-height: 360px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .launcher__subtitle {
+      color: #64748b;
+      font-size: 14px;
+      margin-bottom: 18px;
+    }
+    .nav-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .nav-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 170px;
+      padding: 24px 26px;
+      border: 1px solid #cbd5e1;
+      border-radius: 0;
+      background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+      text-align: left;
+      color: #0f172a;
+      cursor: pointer;
+      transition: transform 150ms ease, border-color 150ms ease, box-shadow 150ms ease, background 150ms ease;
+    }
+    .nav-card:hover {
+      transform: translateY(-3px);
+      border-color: #22c55e;
+      box-shadow: 0 10px 24px rgba(34, 197, 94, 0.16);
+      background: linear-gradient(135deg, #f0fdf4 0%, #f8fafc 100%);
+    }
+    .nav-card__title {
+      font-size: 20px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .nav-card__desc {
+      font-size: 14px;
+      color: #475569;
+      line-height: 1.5;
+    }
+    .view-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    #map {
+      height: 460px;
+      border: 1px solid #d0d7de;
+      border-radius: 0;
+      margin-bottom: 20px;
+      background: #ffffff;
+      transform: translateZ(0);
+    }
+    #map,
+    #map *:focus,
+    .leaflet-interactive:focus,
+    .leaflet-regions-pane path:focus {
+      outline: none !important;
+    }
+    .leaflet-regions-pane path {
+      transition: fill-opacity 120ms ease, stroke-width 120ms ease, stroke 120ms ease;
+      vector-effect: non-scaling-stroke;
+      will-change: fill-opacity, stroke;
+    }
+    .city-node {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transform: translate(-3px, -3px);
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    .city-node__dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #334155;
+      border: 1.5px solid #ffffff;
+      flex: 0 0 auto;
+    }
+    .city-node--major .city-node__dot { width: 7px; height: 7px; }
+    .city-node--minor .city-node__dot { width: 5px; height: 5px; background: #475569; }
+    .city-node__text {
+      color: #0f172a;
+      font-size: 11px;
+      font-weight: 600;
+      text-shadow: -1px -1px 0 #fff, 1px -1px 0 #fff, -1px 1px 0 #fff, 1px 1px 0 #fff, 0 0 4px #fff;
+    }
+    .city-node--major .city-node__text { font-size: 12px; font-weight: 700; }
+    .city-node--minor .city-node__text { font-size: 11px; font-weight: 500; color: #334155; }
+    .region-tooltip {
+      background: rgba(15, 23, 42, 0.92);
+      color: #f8fafc;
+      border: none;
+      border-radius: 0;
+      padding: 4px 8px;
+      font-size: 12px;
+      box-shadow: none;
+    }
+    .regions-tree { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
+    .macro-group { border: 1px solid #cbd5e1; border-radius: 0; background: #ffffff; overflow: hidden; }
+    .macro-group.is-open { border-color: #22c55e; box-shadow: 0 6px 18px rgba(34, 197, 94, 0.1); }
+    .macro-btn {
+      width: 100%; display: flex; justify-content: space-between; align-items: center;
+      padding: 16px 20px; background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+      border: none; color: #0f172a; font-size: 17px; font-weight: 700; cursor: pointer; text-align: left;
+    }
+    .macro-group.is-open > .macro-btn { background: #f0fdf4; color: #15803d; border-bottom: 1px solid #dcfce7; }
+    .tree-arrow { font-size: 12px; color: #64748b; transition: transform 150ms ease; }
+    .is-open > button .tree-arrow { transform: rotate(90deg); color: #15803d; }
+    .macro-meta { display: flex; align-items: center; gap: 12px; }
+    .tree-count { font-size: 12px; font-weight: 600; color: #475569; background: #e2e8f0; padding: 3px 9px; border-radius: 0; }
+    .macro-group.is-open > .macro-btn .tree-count { background: #dcfce7; color: #15803d; }
+    .oblasts-list { display: none; padding: 12px 16px 16px 24px; flex-direction: column; gap: 8px; border-left: 2px solid #bbf7d0; margin-left: 20px; }
+    .macro-group.is-open > .oblasts-list { display: flex; }
+    .oblast-item { border: 1px solid #e2e8f0; border-radius: 0; background: #f8fafc; overflow: hidden; }
+    .oblast-item.is-open { border-color: #86efac; background: #ffffff; }
+    .oblast-btn {
+      width: 100%; display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 16px; background: transparent; border: none; color: #0f172a; font-size: 15px; font-weight: 600; cursor: pointer; text-align: left;
+    }
+    .oblast-item.is-open > .oblast-btn { color: #15803d; border-bottom: 1px solid #e2e8f0; }
+    .cities-list { display: none; padding: 12px 16px; flex-wrap: wrap; gap: 8px; background: #ffffff; }
+    .oblast-item.is-open > .cities-list { display: flex; }
+    .city-chip { display: inline-flex; flex-direction: column; gap: 2px; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 0; background: #f8fafc; font-size: 13px; font-weight: 600; }
+    .city-chip--has-points { border-color: #86efac; background: #f0fdf4; }
+    .city-chip__sub { font-size: 11px; font-weight: 400; color: #475569; }
+    .filters { display: flex; gap: 12px; align-items: center; }
+    .btn { padding: 6px 12px; border: 1px solid #cbd5e1; border-radius: 0; background: #f8fafc; color: #0f172a; cursor: pointer; font-size: 13px; font-weight: 600; }
+    .btn:hover { background: #e2e8f0; }
+    .map-note { color: #6b7280; font-size: 13px; margin-top: -12px; margin-bottom: 16px; }
+    @media (max-width: 640px) { .nav-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Ласкаво просимо до «Фортуни»</h1>
+      <small>
+        {% if can_access_admin %}
+          Адміністратор: {{ request.user.username }}
+        {% else %}
+          Користувач: {{ request.user.username }}
+        {% endif %}
+      </small>
+    </div>
+    <div class="header-actions">
+      {% if can_access_admin %}
+        <a href="{% url 'admin_panel' %}">Адмін-панель</a>
+      {% endif %}
+      <form action="{% url 'logout' %}" method="post" style="display:inline;">
+        {% csrf_token %}
+        <button type="submit" class="btn">Вийти</button>
+      </form>
+    </div>
+  </header>
+
+  <section id="launcher-view" class="launcher">
+    <div class="launcher__subtitle">Оберіть розділ для роботи:</div>
+    <div class="nav-grid">
+      <button type="button" class="nav-card" id="open-map-card">
+        <div>
+          <div class="nav-card__title">Інтерактивна карта</div>
+          <div class="nav-card__desc">Перегляд регіонів України, масштабування областей та розташування торгових об’єктів.</div>
+        </div>
+      </button>
+
+      <button type="button" class="nav-card" id="open-regions-card">
+        <div>
+          <div class="nav-card__title">Список регіонів</div>
+          <div class="nav-card__desc">Перехід від регіонів (Західний, Східний, Центральний, Північний, Південний) до областей і міст.</div>
+        </div>
+      </button>
+    </div>
+  </section>
+
+  <section id="map-section" class="is-hidden">
+    <div class="view-bar">
+      <div class="filters">
+        <button type="button" id="back-from-map" class="btn">← До вибору розділу</button>
+        <button type="button" id="reset-zoom" class="btn">Вся Україна</button>
+      </div>
+    </div>
+
+    <div id="map"></div>
+    <div id="map-status" class="map-note"></div>
+  </section>
+
+  <section id="regions-section" class="is-hidden">
+    <div class="view-bar">
+      <button type="button" id="back-from-regions" class="btn">← До вибору розділу</button>
+    </div>
+
+    <h2>Регіони України</h2>
+    <div id="regions-tree" class="regions-tree"></div>
+  </section>
+
+  {{ map_points_json|json_script:"points-data" }}
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const statusEl = document.getElementById('map-status');
+    const launcherEl = document.getElementById('launcher-view');
+    const mapSectionEl = document.getElementById('map-section');
+    const regionsSectionEl = document.getElementById('regions-section');
+
+    let map = null;
+    let mapInitialized = false;
+    let ukraineBounds = null;
+    let treeInitialized = false;
+
+    const macroRegions = [
+      {
+        name: 'Західний',
+        oblasts: [
+          { name: 'Волинська область', cities: ['Луцьк', 'Ковель', 'Нововолинськ'] },
+          { name: 'Закарпатська область', cities: ['Ужгород', 'Мукачево'] },
+          { name: 'Івано-Франківська область', cities: ['Івано-Франківськ', 'Коломия', 'Калуш'] },
+          { name: 'Львівська область', cities: ['Львів', 'Дрогобич', 'Стрий', 'Червоноград'] },
+          { name: 'Рівненська область', cities: ['Рівне'] },
+          { name: 'Тернопільська область', cities: ['Тернопіль'] },
+          { name: 'Хмельницька область', cities: ['Хмельницький', 'Кам’янець-Подільський'] },
+          { name: 'Чернівецька область', cities: ['Чернівці'] }
+        ]
+      },
+      {
+        name: 'Східний',
+        oblasts: [
+          { name: 'Донецька область', cities: ['Донецьк', 'Маріуполь', 'Краматорськ', 'Слов’янськ'] },
+          { name: 'Луганська область', cities: ['Луганськ'] },
+          { name: 'Харківська область', cities: ['Харків', 'Ізюм', 'Лозова'] }
+        ]
+      },
+      {
+        name: 'Центральний',
+        oblasts: [
+          { name: 'Вінницька область', cities: ['Вінниця'] },
+          { name: 'Дніпропетровська область', cities: ['Дніпро', 'Кривий Ріг', 'Нікополь', 'Павлоград', 'Кам’янське'] },
+          { name: 'Кіровоградська область', cities: ['Кропивницький', 'Олександрія', 'Світловодськ'] },
+          { name: 'Полтавська область', cities: ['Полтава', 'Кременчук'] },
+          { name: 'Черкаська область', cities: ['Черкаси', 'Умань', 'Сміла'] }
+        ]
+      },
+      {
+        name: 'Північний',
+        oblasts: [
+          { name: 'Житомирська область', cities: ['Житомир', 'Бердичів', 'Коростень'] },
+          { name: 'Київська область', cities: ['Київ', 'Біла Церква', 'Бровари', 'Бориспіль', 'Ірпінь', 'Фастів', 'Васильків'] },
+          { name: 'Сумська область', cities: ['Суми', 'Конотоп', 'Шостка'] },
+          { name: 'Чернігівська область', cities: ['Чернігів', 'Ніжин', 'Прилуки'] }
+        ]
+      },
+      {
+        name: 'Південний',
+        oblasts: [
+          { name: 'Запорізька область', cities: ['Запоріжжя', 'Мелітополь', 'Бердянськ'] },
+          { name: 'Миколаївська область', cities: ['Миколаїв', 'Очаків', 'Первомайськ', 'Вознесенськ', 'Южноукраїнськ', 'Березанка'] },
+          { name: 'Одеська область', cities: ['Одеса', 'Ізмаїл', 'Білгород-Дністровський', 'Чорноморськ', 'Подільськ', 'Балта', 'Южне', 'Рені', 'Кілія', 'Болград', 'Роздільна', 'Овідіополь'] },
+          { name: 'Херсонська область', cities: ['Херсон', 'Нова Каховка'] },
+          { name: 'АР Крим та Севастополь', cities: ['Сімферополь', 'Севастополь', 'Керч', 'Ялта', 'Євпаторія', 'Феодосія'] }
+        ]
+      }
+    ];
+
+    function parseMapPoints() {
+      try {
+        const raw = document.getElementById('points-data')?.textContent || '[]';
+        const parsed = JSON.parse(raw);
+        const list = typeof parsed === 'string' ? JSON.parse(parsed) : parsed;
+        return Array.isArray(list) ? list : [];
+      } catch (err) {
+        return [];
+      }
+    }
+
+    function normalizeName(str) {
+      return (str || '').toLowerCase().replace(/область|обл\.|['’`]/g, '').trim();
+    }
+
+    function buildRegionsTree() {
+      if (treeInitialized) return;
+      treeInitialized = true;
+
+      const container = document.getElementById('regions-tree');
+      const allPoints = parseMapPoints();
+
+      macroRegions.forEach(macro => {
+        const macroGroup = document.createElement('div');
+        macroGroup.className = 'macro-group';
+
+        const macroBtn = document.createElement('button');
+        macroBtn.type = 'button';
+        macroBtn.className = 'macro-btn';
+        macroBtn.innerHTML = `
+          <span>${macro.name} регіон</span>
+          <span class="macro-meta">
+            <span class="tree-count">${macro.oblasts.length} обл.</span>
+            <span class="tree-arrow">&#9654;</span>
+          </span>
+        `;
+
+        const oblastsList = document.createElement('div');
+        oblastsList.className = 'oblasts-list';
+
+        macroBtn.addEventListener('click', () => {
+          const willOpen = !macroGroup.classList.contains('is-open');
+          container.querySelectorAll('.macro-group.is-open').forEach(el => {
+            if (el !== macroGroup) el.classList.remove('is-open');
+          });
+          macroGroup.classList.toggle('is-open', willOpen);
+        });
+
+        macro.oblasts.forEach(oblast => {
+          const oblastItem = document.createElement('div');
+          oblastItem.className = 'oblast-item';
+
+          const normOblast = normalizeName(oblast.name);
+          const oblastPoints = allPoints.filter(pt => {
+            const normPtRegion = normalizeName(pt.region);
+            return normPtRegion && (normPtRegion.includes(normOblast) || normOblast.includes(normPtRegion));
+          });
+
+          const oblastBtn = document.createElement('button');
+          oblastBtn.type = 'button';
+          oblastBtn.className = 'oblast-btn';
+          oblastBtn.innerHTML = `
+            <span>${oblast.name}</span>
+            <span class="macro-meta">
+              <span class="tree-count">${oblast.cities.length} міст</span>
+              <span class="tree-arrow">&#9654;</span>
+            </span>
+          `;
+
+          const citiesList = document.createElement('div');
+          citiesList.className = 'cities-list';
+
+          oblast.cities.forEach(cityName => {
+            const normCity = normalizeName(cityName);
+            const cityPoints = oblastPoints.filter(pt =>
+              normalizeName(pt.address).includes(normCity) ||
+              normalizeName(pt.dept).includes(normCity)
+            );
+
+            const chip = document.createElement('div');
+            chip.className = 'city-chip' + (cityPoints.length ? ' city-chip--has-points' : '');
+
+            const titleEl = document.createElement('span');
+            titleEl.textContent = cityName;
+            chip.appendChild(titleEl);
+
+            if (cityPoints.length) {
+              const subEl = document.createElement('span');
+              subEl.className = 'city-chip__sub';
+              subEl.textContent = `Об’єктів: ${cityPoints.length}`;
+              chip.appendChild(subEl);
+            }
+
+            citiesList.appendChild(chip);
+          });
+
+          oblastBtn.addEventListener('click', () => {
+            const willOpen = !oblastItem.classList.contains('is-open');
+            oblastsList.querySelectorAll('.oblast-item.is-open').forEach(el => {
+              if (el !== oblastItem) el.classList.remove('is-open');
+            });
+            oblastItem.classList.toggle('is-open', willOpen);
+          });
+
+          oblastItem.appendChild(oblastBtn);
+          oblastItem.appendChild(citiesList);
+          oblastsList.appendChild(oblastItem);
+        });
+
+        macroGroup.appendChild(macroBtn);
+        macroGroup.appendChild(oblastsList);
+        container.appendChild(macroGroup);
+      });
+    }
+
+    function showView(viewName, syncUrl = true) {
+      launcherEl.classList.toggle('is-hidden', viewName !== 'launcher');
+      mapSectionEl.classList.toggle('is-hidden', viewName !== 'map');
+      regionsSectionEl.classList.toggle('is-hidden', viewName !== 'regions');
+
+      if (syncUrl) {
+        const url = new URL(window.location.href);
+        if (viewName === 'launcher') url.searchParams.delete('view');
+        else url.searchParams.set('view', viewName);
+        history.replaceState(null, '', url.toString());
+      }
+
+      if (viewName === 'map') {
+        initMapOnce();
+        requestAnimationFrame(() => {
+          if (map) {
+            map.invalidateSize();
+            if (ukraineBounds) map.fitBounds(ukraineBounds, { animate: false });
+          }
+        });
+      }
+      if (viewName === 'regions') buildRegionsTree();
+    }
+
+    document.getElementById('open-map-card').addEventListener('click', () => showView('map'));
+    document.getElementById('open-regions-card').addEventListener('click', () => showView('regions'));
+    document.getElementById('back-from-map').addEventListener('click', () => showView('launcher'));
+    document.getElementById('back-from-regions').addEventListener('click', () => showView('launcher'));
+
+    function initMapOnce() {
+      if (mapInitialized) return;
+      mapInitialized = true;
+
+      if (typeof L === 'undefined') {
+        statusEl.textContent = 'Не вдалося завантажити бібліотеку Leaflet.';
+        return;
+      }
+
+      ukraineBounds = L.latLngBounds([44.15, 22.10], [52.45, 40.30]);
+
+      map = L.map('map', {
+        maxBounds: ukraineBounds,
+        maxBoundsViscosity: 1.0,
+        minZoom: 6,
+        maxZoom: 16,
+        worldCopyJump: false,
+        zoomAnimation: true,
+        fadeAnimation: true,
+        markerZoomAnimation: true
+      });
+
+      map.createPane('maskPane').style.cssText = 'z-index:350;pointer-events:none;';
+      const regionsPane = map.createPane('regionsPane');
+      regionsPane.classList.add('leaflet-regions-pane');
+      regionsPane.style.cssText = 'z-index:370;pointer-events:auto;';
+      map.createPane('labelsPane').style.cssText = 'z-index:520;pointer-events:none;';
+
+      const svgRenderer = L.svg({ padding: 0.25 });
+      map.fitBounds(ukraineBounds);
+
+      let activeRegionBounds = null;
+      let regionFocusZoom = null;
+      let isFittingRegion = false;
+      let hoveredLayer = null;
+      let labelRafId = null;
+
+      const defaultRegionStyle = { color: '#94a3b8', weight: 1, opacity: 0.75, fillColor: '#e2e8f0', fillOpacity: 0.45 };
+      const hoverRegionStyle = { color: '#15803d', weight: 2, opacity: 0.95, fillColor: '#22c55e', fillOpacity: 0.35 };
+
+      function getRegionTitle(props) {
+        if (!props) return '';
+        return props.name || props.NAME_1 || props.shapeName || props.admin1Name || '';
+      }
+
+      const settlements = [
+        { name: 'Київ', lat: 50.4501, lng: 30.5234, center: true, major: true },
+        { name: 'Харків', lat: 49.9935, lng: 36.2304, center: true, major: true },
+        { name: 'Одеса', lat: 46.4825, lng: 30.7233, center: true, major: true },
+        { name: 'Дніпро', lat: 48.4647, lng: 35.0462, center: true, major: true },
+        { name: 'Донецьк', lat: 48.0159, lng: 37.8028, center: true, major: true },
+        { name: 'Запоріжжя', lat: 47.8388, lng: 35.1396, center: true, major: true },
+        { name: 'Львів', lat: 49.8397, lng: 24.0297, center: true, major: true },
+        { name: 'Миколаїв', lat: 46.9750, lng: 31.9946, center: true },
+        { name: 'Луганськ', lat: 48.5740, lng: 39.3078, center: true },
+        { name: 'Вінниця', lat: 49.2331, lng: 28.4682, center: true },
+        { name: 'Херсон', lat: 46.6354, lng: 32.6169, center: true },
+        { name: 'Полтава', lat: 49.5883, lng: 34.5514, center: true },
+        { name: 'Чернігів', lat: 51.4982, lng: 31.2893, center: true },
+        { name: 'Черкаси', lat: 49.4444, lng: 32.0598, center: true },
+        { name: 'Житомир', lat: 50.2547, lng: 28.6587, center: true },
+        { name: 'Суми', lat: 50.9077, lng: 34.7981, center: true },
+        { name: 'Хмельницький', lat: 49.4230, lng: 26.9871, center: true },
+        { name: 'Рівне', lat: 50.6199, lng: 26.2516, center: true },
+        { name: 'Кропивницький', lat: 48.5079, lng: 32.2623, center: true },
+        { name: 'Івано-Франківськ', lat: 48.9226, lng: 24.7111, center: true },
+        { name: 'Тернопіль', lat: 49.5535, lng: 25.5948, center: true },
+        { name: 'Луцьк', lat: 50.7472, lng: 25.3254, center: true },
+        { name: 'Ужгород', lat: 48.6208, lng: 22.2879, center: true },
+        { name: 'Чернівці', lat: 48.2921, lng: 25.9352, center: true },
+        { name: 'Сімферополь', lat: 44.9521, lng: 34.1024, center: true },
+        { name: 'Севастополь', lat: 44.6166, lng: 33.5254, center: true },
+        { name: 'Кривий Ріг', lat: 47.9105, lng: 33.3918, minZoom: 8, minor: true },
+        { name: 'Маріуполь', lat: 47.0971, lng: 37.5434, minZoom: 8, minor: true },
+        { name: 'Ізмаїл', lat: 45.3477, lng: 28.8364, minZoom: 8, minor: true },
+        { name: 'Білгород-Дністровський', lat: 46.1916, lng: 30.3435, minZoom: 8, minor: true },
+        { name: 'Чорноморськ', lat: 46.3016, lng: 30.6558, minZoom: 8, minor: true },
+        { name: 'Подільськ', lat: 47.7436, lng: 29.5333, minZoom: 8, minor: true },
+        { name: 'Балта', lat: 47.9377, lng: 29.6222, minZoom: 8, minor: true },
+        { name: 'Южне', lat: 46.6222, lng: 31.1011, minZoom: 8, minor: true },
+        { name: 'Рені', lat: 45.4578, lng: 28.2889, minZoom: 9, minor: true },
+        { name: 'Кілія', lat: 45.4561, lng: 29.2631, minZoom: 9, minor: true },
+        { name: 'Болград', lat: 45.6808, lng: 28.6131, minZoom: 9, minor: true },
+        { name: 'Роздільна', lat: 46.8492, lng: 30.0803, minZoom: 9, minor: true },
+        { name: 'Овідіополь', lat: 46.2450, lng: 30.4436, minZoom: 9, minor: true },
+        { name: 'Березанка', lat: 46.8542, lng: 31.3878, minZoom: 9, minor: true },
+        { name: 'Очаків', lat: 46.6156, lng: 31.5494, minZoom: 8, minor: true },
+        { name: 'Первомайськ', lat: 48.0442, lng: 30.8494, minZoom: 8, minor: true },
+        { name: 'Вознесенськ', lat: 47.5647, lng: 31.3358, minZoom: 8, minor: true },
+        { name: 'Южноукраїнськ', lat: 47.8225, lng: 31.1797, minZoom: 8, minor: true },
+        { name: 'Кременчук', lat: 49.0680, lng: 33.4204, minZoom: 8, minor: true },
+        { name: 'Біла Церква', lat: 49.7980, lng: 30.1153, minZoom: 8, minor: true },
+        { name: 'Бровари', lat: 50.5110, lng: 30.7900, minZoom: 8, minor: true },
+        { name: 'Бориспіль', lat: 50.3510, lng: 30.9550, minZoom: 8, minor: true },
+        { name: 'Ірпінь', lat: 50.5218, lng: 30.2506, minZoom: 9, minor: true },
+        { name: 'Фастів', lat: 50.0750, lng: 29.9180, minZoom: 8, minor: true },
+        { name: 'Васильків', lat: 50.1780, lng: 30.3190, minZoom: 9, minor: true },
+        { name: 'Краматорськ', lat: 48.7390, lng: 37.5844, minZoom: 8, minor: true },
+        { name: 'Слов’янськ', lat: 48.8531, lng: 37.6056, minZoom: 8, minor: true },
+        { name: 'Мелітополь', lat: 46.8489, lng: 35.3653, minZoom: 8, minor: true },
+        { name: 'Бердянськ', lat: 46.7556, lng: 36.7889, minZoom: 8, minor: true },
+        { name: 'Нікополь', lat: 47.5772, lng: 34.3578, minZoom: 8, minor: true },
+        { name: 'Павлоград', lat: 48.5342, lng: 35.8708, minZoom: 8, minor: true },
+        { name: 'Кам’янське', lat: 48.5111, lng: 34.6022, minZoom: 8, minor: true },
+        { name: 'Умань', lat: 48.7484, lng: 30.2215, minZoom: 8, minor: true },
+        { name: 'Сміла', lat: 49.2233, lng: 31.8708, minZoom: 8, minor: true },
+        { name: 'Мукачево', lat: 48.4396, lng: 22.7178, minZoom: 8, minor: true },
+        { name: 'Ковель', lat: 51.2156, lng: 24.7086, minZoom: 8, minor: true },
+        { name: 'Нововолинськ', lat: 50.7289, lng: 24.1650, minZoom: 9, minor: true },
+        { name: 'Дрогобич', lat: 49.3526, lng: 23.5059, minZoom: 8, minor: true },
+        { name: 'Стрий', lat: 49.2625, lng: 23.8506, minZoom: 8, minor: true },
+        { name: 'Червоноград', lat: 50.3867, lng: 24.2289, minZoom: 8, minor: true },
+        { name: 'Кам’янець-Подільський', lat: 48.6836, lng: 26.5852, minZoom: 8, minor: true },
+        { name: 'Коломия', lat: 48.5311, lng: 25.0406, minZoom: 8, minor: true },
+        { name: 'Калуш', lat: 49.0156, lng: 24.3653, minZoom: 8, minor: true },
+        { name: 'Бердичів', lat: 49.8992, lng: 28.5906, minZoom: 8, minor: true },
+        { name: 'Коростень', lat: 50.9506, lng: 28.6472, minZoom: 8, minor: true },
+        { name: 'Конотоп', lat: 51.2403, lng: 33.2025, minZoom: 8, minor: true },
+        { name: 'Шостка', lat: 51.8639, lng: 33.4706, minZoom: 8, minor: true },
+        { name: 'Ніжин', lat: 51.0478, lng: 31.8869, minZoom: 8, minor: true },
+        { name: 'Прилуки', lat: 50.5936, lng: 32.3878, minZoom: 8, minor: true },
+        { name: 'Ізюм', lat: 49.2119, lng: 37.2569, minZoom: 8, minor: true },
+        { name: 'Лозова', lat: 48.8894, lng: 36.3161, minZoom: 8, minor: true },
+        { name: 'Олександрія', lat: 48.6686, lng: 33.1158, minZoom: 8, minor: true },
+        { name: 'Світловодськ', lat: 49.0511, lng: 33.2147, minZoom: 9, minor: true },
+        { name: 'Нова Каховка', lat: 46.7547, lng: 33.3600, minZoom: 8, minor: true },
+        { name: 'Керч', lat: 45.3573, lng: 36.4683, minZoom: 8, minor: true },
+        { name: 'Ялта', lat: 44.4952, lng: 34.1663, minZoom: 8, minor: true },
+        { name: 'Євпаторія', lat: 45.1904, lng: 33.3669, minZoom: 8, minor: true },
+        { name: 'Феодосія', lat: 45.0319, lng: 35.3824, minZoom: 8, minor: true }
+      ];
+
+      const labelMarkers = settlements.map(city => {
+        const modClass = city.major ? ' city-node--major' : (city.minor ? ' city-node--minor' : '');
+        const marker = L.marker([city.lat, city.lng], {
+          pane: 'labelsPane',
+          interactive: false,
+          icon: L.divIcon({
+            className: '',
+            html: `<div class="city-node${modClass}"><span class="city-node__dot"></span><span class="city-node__text">${city.name}</span></div>`,
+            iconSize: [0, 0],
+            iconAnchor: [0, 0]
+          })
+        }).addTo(map);
+        return { city, marker, visible: null };
+      });
+
+      const syncSettlementLabels = () => {
+        labelRafId = null;
+        const z = map.getZoom();
+
+        if (activeRegionBounds && !isFittingRegion) {
+          const zoomedOutEnough = regionFocusZoom !== null && z < regionFocusZoom;
+          const leftRegionView = !map.getBounds().intersects(activeRegionBounds);
+          if (zoomedOutEnough || leftRegionView) {
+            activeRegionBounds = null;
+            regionFocusZoom = null;
+          }
+        }
+
+        const viewBounds = map.getBounds();
+        labelMarkers.forEach(item => {
+          const { city, marker } = item;
+          const inSelectedRegion = activeRegionBounds && activeRegionBounds.contains([city.lat, city.lng]);
+          const inCurrentView = viewBounds.contains([city.lat, city.lng]);
+          const visible = Boolean(city.center) || (inSelectedRegion && inCurrentView && z >= (city.minZoom ?? 8)) || z >= (city.minZoom ?? 99);
+          if (item.visible === visible) return;
+          item.visible = visible;
+          const el = marker.getElement();
+          if (el) el.style.display = visible ? '' : 'none';
+        });
+      };
+
+      const scheduleLabelSync = () => {
+        if (labelRafId !== null) return;
+        labelRafId = requestAnimationFrame(syncSettlementLabels);
+      };
+
+      map.on('moveend zoomend', () => {
+        isFittingRegion = false;
+        scheduleLabelSync();
+      });
+      scheduleLabelSync();
+
+      document.getElementById('reset-zoom').addEventListener('click', () => {
+        activeRegionBounds = null;
+        regionFocusZoom = null;
+        isFittingRegion = false;
+        map.fitBounds(ukraineBounds, { animate: true });
+      });
+
+      fetch("{% static 'main/ukraine.geojson' %}", { cache: 'no-cache' })
+        .then(r => r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))
+        .then(geoData => {
+          const features = geoData.type === 'FeatureCollection'
+            ? geoData.features
+            : (geoData.type === 'Feature' ? [geoData] : [{ geometry: geoData }]);
+
+          const MaskLayer = L.GridLayer.extend({
+            createTile(coords) {
+              const tile = document.createElement('canvas');
+              const size = this.getTileSize();
+              tile.width = size.x;
+              tile.height = size.y;
+              const ctx = tile.getContext('2d');
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, size.x, size.y);
+
+              const tileOrigin = coords.scaleBy(size);
+              ctx.save();
+              ctx.translate(-tileOrigin.x, -tileOrigin.y);
+              ctx.globalCompositeOperation = 'destination-out';
+              ctx.fillStyle = '#000000';
+
+              const punchRings = (rings) => {
+                if (!Array.isArray(rings) || !rings.length) return;
+                ctx.beginPath();
+                rings.forEach(ring => {
+                  if (!Array.isArray(ring) || ring.length < 3) return;
+                  ring.forEach(([lng, lat], idx) => {
+                    const pt = map.project([lat, lng], coords.z);
+                    if (idx === 0) ctx.moveTo(pt.x, pt.y);
+                    else ctx.lineTo(pt.x, pt.y);
+                  });
+                  ctx.closePath();
+                });
+                ctx.fill('evenodd');
+              };
+
+              features.forEach(feat => {
+                const geom = feat.geometry || feat;
+                if (!geom) return;
+                if (geom.type === 'Polygon') punchRings(geom.coordinates);
+                else if (geom.type === 'MultiPolygon') geom.coordinates.forEach(p => punchRings(p));
+              });
+
+              ctx.restore();
+              return tile;
+            }
+          });
+
+          new MaskLayer({ pane: 'maskPane', tileSize: 256, keepBuffer: 2 }).addTo(map);
+
+          const regionsLayer = L.geoJSON(geoData, {
+            pane: 'regionsPane',
+            renderer: svgRenderer,
+            style: defaultRegionStyle,
+            onEachFeature(feature, layer) {
+              const title = getRegionTitle(feature.properties);
+              if (title) {
+                layer.bindTooltip(title, { direction: 'top', offset: [0, -6], className: 'region-tooltip' });
+              }
+              layer.on({
+                mouseover(e) {
+                  if (hoveredLayer && hoveredLayer !== e.target) regionsLayer.resetStyle(hoveredLayer);
+                  hoveredLayer = e.target;
+                  e.target.setStyle(hoverRegionStyle);
+                },
+                mouseout(e) {
+                  if (hoveredLayer === e.target) hoveredLayer = null;
+                  regionsLayer.resetStyle(e.target);
+                },
+                click(e) {
+                  if (e.target && e.target._path && typeof e.target._path.blur === 'function') e.target._path.blur();
+                  const bounds = e.target.getBounds && e.target.getBounds();
+                  if (bounds && bounds.isValid()) {
+                    activeRegionBounds = bounds;
+                    const targetZoom = map.getBoundsZoom(bounds, false, [24, 24]);
+                    regionFocusZoom = Math.min(targetZoom, 11);
+                    isFittingRegion = true;
+                    map.fitBounds(bounds, { padding: [24, 24], maxZoom: 11, animate: true });
+                  }
+                }
+              });
+            }
+          }).addTo(map);
+        })
+        .catch(() => {
+          statusEl.textContent = 'Локальний файл main/static/main/ukraine.geojson не знайдено — маска не застосована.';
+        });
+
+      const points = parseMapPoints();
+      points.forEach(pt => {
+        if (typeof pt.lat === 'number' && typeof pt.lng === 'number') {
+          const coordsLine = `<br>Координати: ${pt.lat.toFixed(4)}, ${pt.lng.toFixed(4)}`;
+          L.marker([pt.lat, pt.lng])
+            .addTo(map)
+            .bindPopup(
+              `<b>${pt.code}</b><br>${pt.dept} (${pt.region})<br>${pt.address}` +
+              (pt.mall ? `<br>ТРЦ: ${pt.mall}` : '') +
+              coordsLine
+            );
+        }
+      });
+    }
+
+    const initialView = new URLSearchParams(window.location.search).get('view');
+    if (initialView === 'map' || initialView === 'regions') showView(initialView, false);
+    else showView('launcher', false);
+  </script>
+</body>
+</html>

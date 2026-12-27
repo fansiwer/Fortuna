@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <title>Адмін-панель — Фортуна</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 1100px; margin: 24px auto; padding: 0 16px; color: #0f172a; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; gap: 12px; flex-wrap: wrap; }
+    .card { border: 1px solid #cbd5e1; border-radius: 0; padding: 18px 20px; margin-bottom: 18px; background: #ffffff; }
+    h2 { margin: 0 0 12px; font-size: 18px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    th, td { border: 1px solid #e2e8f0; padding: 8px; text-align: left; }
+    th { background: #f8fafc; }
+    nav a { margin-left: 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Адмін-панель — Фортуна</h1>
+      <small>Адміністратор: {{ request.user.username }}</small>
+    </div>
+    <nav>
+      <a href="{% url 'user_panel' %}">Інтерфейс користувача</a> |
+      <a href="{% url 'admin:index' %}">Django Admin</a> |
+      <form action="{% url 'logout' %}" method="post" style="display:inline;">
+        {% csrf_token %}
+        <button type="submit">Вийти</button>
+      </form>
+    </nav>
+  </header>
+
+  <section class="card">
+    <h2>1. Ролі (передвстановлений список)</h2>
+    <ul>
+      <li>Адмін (<code>admin</code>)</li>
+      <li>Користувач (<code>user</code>)</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>2. Користувачі</h2>
+    <table>
+      <thead>
+        <tr><th>ID</th><th>Логін</th><th>Роль</th><th>Статус</th></tr>
+      </thead>
+      <tbody>
+        {% for u in users_list %}
+          <tr>
+            <td>{{ u.id }}</td>
+            <td>{{ u.username }}</td>
+            <td>
+              {% if u.is_superuser or u.profile.role == 'admin' %}
+                Адмін
+              {% else %}
+                Користувач
+              {% endif %}
+            </td>
+            <td>{% if u.is_active %}Активний{% else %}Вимкнений{% endif %}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="4">Користувачів немає</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>3. Довідник підрозділів</h2>
+    <table>
+      <thead>
+        <tr><th>ID</th><th>Назва</th></tr>
+      </thead>
+      <tbody>
+        {% for d in departments %}
+          <tr><td>{{ d.id }}</td><td>{{ d.name }}</td></tr>
+        {% empty %}
+          <tr><td colspan="2">Підрозділів немає</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>4. Довідник регіонів</h2>
+    <table>
+      <thead>
+        <tr><th>ID</th><th>Назва</th></tr>
+      </thead>
+      <tbody>
+        {% for r in regions %}
+          <tr><td>{{ r.id }}</td><td>{{ r.name }}</td></tr>
+        {% empty %}
+          <tr><td colspan="2">Регіонів немає</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>5. Довідник торгових точок</h2>
+    <table>
+      <thead>
+        <tr><th>Код</th><th>Підрозділ</th><th>Регіон</th><th>Адреса</th><th>ТРЦ</th><th>Lat</th><th>Lng</th></tr>
+      </thead>
+      <tbody>
+        {% for p in points %}
+          <tr>
+            <td>{{ p.code }}</td>
+            <td>{{ p.department.name }}</td>
+            <td>{{ p.region.name }}</td>
+            <td>{{ p.address }}</td>
+            <td>{{ p.mall|default:"—" }}</td>
+            <td>{{ p.lat|default:"—" }}</td>
+            <td>{{ p.lng|default:"—" }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="7">Об’єктів немає</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+</body>
+</html>
