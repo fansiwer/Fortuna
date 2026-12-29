@@ -38,6 +38,12 @@
     </ul>
   </section>
 
+ {% if error %}
+    <section class="card">
+      <strong>Помилка:</strong> {{ error }}
+    </section>
+  {% endif %}
+
   <section class="card">
     <h2>2. Користувачі</h2>
     <table>
@@ -45,12 +51,12 @@
         <tr><th>ID</th><th>Логін</th><th>Роль</th><th>Статус</th></tr>
       </thead>
       <tbody>
-        {% for u in users_list %}
+        {% for u in users %}
           <tr>
             <td>{{ u.id }}</td>
             <td>{{ u.username }}</td>
             <td>
-              {% if u.is_superuser or u.profile.role == 'admin' %}
+              {% if u.is_superuser or u.role == 'admin' %}
                 Адмін
               {% else %}
                 Користувач
